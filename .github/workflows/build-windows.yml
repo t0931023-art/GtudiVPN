@@ -1,0 +1,52 @@
+name: Build Gtudi VPN for Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 --recurse-submodules --branch dev https://github.com/amnezia-vpn/amnezia-client.git upstream
+      - run: python scripts/apply_branding.py upstream
+      - uses: jurplel/install-qt-action@v4.3.1
+        with:
+          version: '6.10.1'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: 'qtremoteobjects qt5compat qtshadertools qthttpserver qtwebsockets'
+          dir: ${{ runner.temp }}
+          tools: 'tools_ifw'
+          aqtversion: '==3.3.0'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: |
+          dotnet tool install --global wix --version 4.0.6
+          wix extension add -g WixToolset.UI.wixext/4.0.6
+          wix extension add -g WixToolset.Util.wixext/4.0.6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: pip install "conan==2.28.0"
+      - name: Build installer
+        shell: cmd
+        working-directory: upstream
+        env:
+          QT_INSTALL_DIR: ${{ runner.temp }}
+        run: |
+          set "WIX_ROOT_PATH=%USERPROFILE%\.dotnet\tools"
+          deploy\build.bat --installer all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GtudiVPN-Windows-x64
+          path: |
+            upstream/deploy/build/AmneziaVPN_*_windows_x64.exe
+            upstream/deploy/build/AmneziaVPN_*_windows_x64.msi
+          if-no-files-found: error
